@@ -1,0 +1,33 @@
+name: verify
+on:
+  push:
+    branches: ["ci/verify-95"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        threads: ["1", "2", "4"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/flybrain-deterministic-propagation
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[test]"
+          python -c "import numba, numpy; print('numba', numba.__version__, 'numpy', numpy.__version__, 'max_threads', numba.config.NUMBA_NUM_THREADS)"
+      - name: Determinism test (threads=${{ matrix.threads }})
+        env:
+          NUMBA_NUM_THREADS: ${{ matrix.threads }}
+        run: pytest tests/test_determinism.py -v --tb=short
+      - name: Full suite
+        if: matrix.threads == '1'
+        run: pytest tests/ -q --tb=short
