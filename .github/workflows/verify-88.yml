@@ -1,0 +1,59 @@
+name: verify-88
+on:
+  push:
+    branches: ["ci/verify-88"]
+  workflow_dispatch:
+jobs:
+  before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/verify-88
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put main's files back"
+        run: |
+          for f in flypet/electron/main.ts flypet/electron/preload.ts flypet/src/pet.ts flypet/src/native.d.ts flypet/src/logic.ts; do git show origin/main:$f > $f; done
+      - name: "Probe main (expected: the key is lost)"
+        run: python probe.py lost
+  after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/verify-88
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put the PR's files in"
+        run: |
+          for f in flypet/electron/main.ts flypet/electron/preload.ts flypet/src/pet.ts flypet/src/native.d.ts flypet/src/logic.ts; do git show origin/fix/flypet-escape-ends-swat:$f > $f; done
+      - name: "Probe the fix (expected: Escape ends the round)"
+        run: python probe.py works
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: flypet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/flypet-escape-ends-swat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci
+      - name: Logic tests
+        run: npm test
+      - name: Typecheck (tsc --noEmit)
+        run: npx tsc --noEmit
+      - name: Electron entrypoints bundle
+        run: npx esbuild electron/main.ts electron/preload.ts --bundle --platform=node --external:electron --format=cjs --outdir=/tmp/out --log-level=warning
