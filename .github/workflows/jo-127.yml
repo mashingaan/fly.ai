@@ -1,0 +1,44 @@
+name: jo-127
+on:
+  push:
+    branches: ["ci/jo-127"]
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/jo-127
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put the PR's code and notebook in, keep this branch's runner"
+        run: |
+          git fetch origin jo-channels-99
+          git checkout FETCH_HEAD -- flybrain notebooks tests pyproject.toml
+      - name: Install
+        run: |
+          pip install -e .
+          pip install nbclient nbformat ipykernel matplotlib
+      - name: Cache the brain
+        uses: actions/cache@v4
+        with:
+          path: ~/fly-data
+          key: flybrain-data-v1
+      - name: Execute the notebook
+        run: python run_nb.py notebooks/johnstons_organ.ipynb 3600
+      - name: Show the control numbers
+        run: |
+          grep -a -E "JO-C itself|random sensory|shuffled|per-cell" notebooks/johnstons_organ.ipynb | sed 's/\\n/ /g' || true
+      - name: Upload the executed notebook and tables
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jo-127-run
+          path: |
+            notebooks/johnstons_organ.ipynb
+            notebooks/johnstons_organ/*.csv
+            notebooks/johnstons_organ/*.png
