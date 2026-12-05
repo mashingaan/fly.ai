@@ -1,0 +1,125 @@
+name: verify-104
+on:
+  push:
+    branches: ["ci/verify-104"]
+  workflow_dispatch:
+jobs:
+  before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/verify-104
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "main's kernel"
+        run: |
+          git checkout origin/main -- flybrain
+          pip install -e ".[test]"
+          python order_probe.py _propagate 1 2 4 0
+
+  after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/verify-104
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "the deterministic kernel"
+        run: |
+          git checkout origin/fix/flybrain-deterministic-propagation -- flybrain
+          pip install -e ".[test]"
+          python order_probe.py _propagate_csr 1 2 4 0
+          python order_probe.py _propagate 1 2 4 0 || true
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/flybrain-deterministic-propagation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Tests
+        run: python -m pytest tests/ -q
+
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/verify-104
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put the PR's code in, keep this branch's scripts"
+        run: git checkout origin/fix/flybrain-deterministic-propagation -- flybrain tests scripts pyproject.toml
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Cache the brain
+        uses: actions/cache@v4
+        with:
+          path: ~/fly-data
+          key: flybrain-data-v1
+      - name: "Drift: default path, 1 vs each thread count"
+        run: |
+          set -e
+          python drift.py default 1 100 base_default.npz
+          for t in 2 4 0; do
+            python drift.py default $t 100 d_$t.npz
+            echo -n "  default 1 vs $t: "
+            python compare.py base_default.npz d_$t.npz 100
+          done
+      - name: "Drift: deterministic path, 1 vs each thread count"
+        run: |
+          set -e
+          python drift.py deterministic 1 100 base_det.npz
+          for t in 2 4 0; do
+            python drift.py deterministic $t 100 e_$t.npz
+            echo -n "  deterministic 1 vs $t: "
+            python compare.py base_det.npz e_$t.npz 100
+          done
+      - name: "Cross-path: does deterministic reproduce the default at 1 thread?"
+        run: python compare.py base_default.npz base_det.npz 100
+
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/verify-104
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put the PR's code in, keep this branch's scripts"
+        run: git checkout origin/fix/flybrain-deterministic-propagation -- flybrain tests scripts pyproject.toml
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Cache the brain
+        uses: actions/cache@v4
+        with:
+          path: ~/fly-data
+          key: flybrain-data-v1
+      - name: Benchmark, default path
+        run: |
+          python scripts/bench_flybrain.py --device cpu --steps 20 --batches 1,16
+          python scripts/bench_flybrain.py --device cpu --steps 20 --batches 1,8,32
+      - name: Benchmark, deterministic path
+        run: |
+          python scripts/bench_flybrain.py --device cpu --steps 20 --batches 1,16 --deterministic
+          python scripts/bench_flybrain.py --device cpu --steps 20 --batches 1,8,32 --deterministic
