@@ -1,0 +1,58 @@
+name: e2e-escape
+on:
+  push:
+    branches: ["ci/e2e-88"]
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: flypet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/e2e-88
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "Put the PR's app in, keep this branch's driver"
+        working-directory: .
+        run: |
+          git fetch origin fix/flypet-escape-ends-swat
+          git checkout FETCH_HEAD -- flypet
+      - name: Install the runtime the app needs to open a window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool ffmpeg libgtk-3-0 libnss3 libasound2t64 libgbm1
+      - name: Install
+        run: npm ci
+      - name: "rollup's own binary for this system"
+        shell: bash
+        run: |
+          V=$(node -p "require('rollup/package.json').version")
+          npm install --no-save "@rollup/rollup-linux-x64-gnu@$V"
+      - name: Build
+        run: npm run build
+      - name: "Escape, on the real app"
+        run: |
+          set -e
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x1024x24 &
+          sleep 2
+          npx electron . --no-sandbox --disable-gpu --remote-debugging-port=9222 >/tmp/app.log 2>&1 &
+          node ../e2e-escape.mjs
+          echo "--- frames captured ---"
+          ls -la /tmp/shots || true
+          ffmpeg -y -framerate 1 -pattern_type glob -i '/tmp/shots/*.png'             -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p" -r 25 /tmp/escape.mp4
+          ls -la /tmp/escape.mp4
+      - name: Upload the clip and the frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: escape-ending-a-swat-round
+          path: |
+            /tmp/escape.mp4
+            /tmp/shots
