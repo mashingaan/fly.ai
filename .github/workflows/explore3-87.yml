@@ -1,0 +1,25 @@
+name: explore3-87
+on:
+  push:
+    branches: ["ci/explore3-87"]
+  workflow_dispatch:
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/explore3-87
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e . scipy
+      - name: Cache the brain
+        uses: actions/cache@v4
+        with:
+          path: ~/fly-data
+          key: flybrain-data-v1
+      - name: Ring order from the wiring
+        run: python explore3_87.py
