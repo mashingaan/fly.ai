@@ -1,0 +1,76 @@
+name: ab-60
+on:
+  push:
+    branches: ["ci/ab-60"]
+  workflow_dispatch:
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: flypet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/ab-60
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "Extract both trees"
+        working-directory: .
+        run: |
+          git fetch origin bench/base-60 bench/fix-60
+          git archive FETCH_HEAD flypet | tar -x -C /tmp/ && mv /tmp/flypet /tmp/main-flypet
+          git archive origin/bench/fix-60 flypet | tar -x -C /tmp/ && mv /tmp/flypet /tmp/fix-flypet
+          ls -l /tmp/main-flypet/src/pet.ts /tmp/fix-flypet/src/pet.ts
+          if diff -q /tmp/main-flypet/src/pet.ts /tmp/fix-flypet/src/pet.ts >/dev/null; then
+            echo "ERROR: the two trees are identical, nothing to compare"; exit 1
+          fi
+          echo "the trees differ, as they should"
+      - name: Install the runtime the app needs to open a window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1
+      - name: Install
+        run: npm ci
+      - name: "rollup's own binary for this system"
+        shell: bash
+        run: |
+          V=$(node -p "require('rollup/package.json').version")
+          npm install --no-save "@rollup/rollup-linux-x64-gnu@$V"
+      - name: "A/B/A: main, fix, main"
+        run: |
+          set -e
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1920x1080x24 &
+          sleep 2
+          for round in a1-main:/tmp/main-flypet b-fix:/tmp/fix-flypet a2-main:/tmp/main-flypet; do
+            label="${round%%:*}"
+            tree="${round##*:}"
+            echo "=== ${label} from ${tree} ==="
+            rm -rf src electron
+            cp -r "${tree}/src" "${tree}/electron" .
+            npm run build >/tmp/build-${label}.log 2>&1 || { echo "BUILD FAILED"; tail -40 /tmp/build-${label}.log; exit 1; }
+            npx electron . --no-sandbox --disable-gpu --remote-debugging-port=9222 >/tmp/app-${label}.log 2>&1 &
+            sleep 25
+            node ../measure.mjs 120 5000 "${label}"
+            pkill -f electron || true
+            sleep 6
+          done
+      - name: Tests and typecheck on the fix
+        run: |
+          set -e
+          rm -rf src electron
+          cp -r /tmp/fix-flypet/src /tmp/fix-flypet/electron .
+          npm test
+          npx tsc --noEmit && echo "tsc clean"
+      - name: Compare
+        run: python3 ../compare.py
+      - name: Upload the raw samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: measure-60
+          path: /tmp/measure-*.json
