@@ -1,0 +1,12 @@
+{
+ "epg_cells": 46,
+ "s2_over_s1": 0.9201,
+ "radius_cv": 0.1405,
+ "band_within_3": 20.63,
+ "band_uniform_expectation": 11.67,
+ "resultant_while_driven": 0.7372,
+ "resultant_after_release": 0.2297,
+ "spikes_per_step_after": 5.0,
+ "turn_total_deg": 174.69,
+ "turn_drift_per_step_deg": 0.9759
+}
