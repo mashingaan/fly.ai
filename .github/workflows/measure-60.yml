@@ -1,0 +1,48 @@
+name: measure-60
+on:
+  push:
+    branches: ["ci/measure-60"]
+  workflow_dispatch:
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flypet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/measure-60
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "Check out the code under test"
+        working-directory: .
+        run: |
+          git fetch origin main --depth=1
+          git checkout FETCH_HEAD -- flypet
+      - name: Install the runtime the app needs to open a window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1
+      - name: Install
+        run: npm ci
+      - name: "rollup's own binary for this system"
+        shell: bash
+        run: |
+          V=$(node -p "require('rollup/package.json').version")
+          npm install --no-save "@rollup/rollup-linux-x64-gnu@$V"
+      - name: Build
+        run: npm run build
+      - name: Measure, idle on the ground
+        run: |
+          set -e
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1920x1080x24 &
+          sleep 2
+          npx electron . --no-sandbox --disable-gpu --remote-debugging-port=9222 >/tmp/app.log 2>&1 &
+          sleep 25                                   # let it finish loading and settle
+          node ../measure.mjs 120 5000 idle
+          pkill -f electron || true
