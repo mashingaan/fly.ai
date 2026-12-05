@@ -1,0 +1,60 @@
+name: m3-windows
+on:
+  push:
+    branches: ["ci/m3-windows"]
+  workflow_dispatch:
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: flypet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/m3-windows
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "Both trees"
+        working-directory: .
+        shell: bash
+        run: |
+          git fetch origin bench/base-60 fix/flypet-idle-cost
+          mkdir -p ../../trees
+          git archive origin/bench/base-60 flypet | tar -x -C ../../trees && mv ../../trees/flypet ../../trees/base-flypet
+          git archive origin/fix/flypet-idle-cost flypet | tar -x -C ../../trees && mv ../../trees/flypet ../../trees/fix-flypet
+          echo "machine: $RUNNER_OS, $NUMBER_OF_PROCESSORS cores"
+      - name: Install
+        run: npm ci
+      - name: "Ten minutes per build, with a foreground window so perching can happen"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($side in @("base", "fix")) {
+            $tree = Join-Path (Resolve-Path "..\..\trees") "$side-flypet"
+            Remove-Item -Recurse -Force src, electron -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "$tree/src" .
+            Copy-Item -Recurse "$tree/electron" .
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw "build failed for $side" }
+
+            # a plain window for the pet to perch on
+            Start-Process notepad
+            Start-Sleep -Seconds 2
+
+            $app = Start-Process -FilePath "npx" -ArgumentList "electron", ".", "--no-sandbox", "--remote-debugging-port=9222" -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 25
+            node ../measure3-win.mjs 600 2000 "$side-windows"
+            Stop-Process -Name electron -Force -ErrorAction SilentlyContinue
+            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 8
+          }
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3-windows
+          path: flypet/m3-*.json
