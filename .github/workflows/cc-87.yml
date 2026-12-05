@@ -1,0 +1,40 @@
+name: cc-87
+on:
+  push:
+    branches: ["ci/cc-87"]
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/cc-87
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put the notebook branch in"
+        run: |
+          git fetch origin cc-ring-87
+          git checkout FETCH_HEAD -- notebooks
+      - name: Install
+        run: |
+          pip install -e .
+          pip install nbclient nbformat ipykernel matplotlib scipy
+      - name: Cache the brain
+        uses: actions/cache@v4
+        with:
+          path: ~/fly-data
+          key: flybrain-data-v1
+      - name: Execute
+        run: python run_nb.py notebooks/central_complex.ipynb 7200
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc-87-run
+          path: |
+            notebooks/central_complex.ipynb
+            notebooks/central_complex/*
