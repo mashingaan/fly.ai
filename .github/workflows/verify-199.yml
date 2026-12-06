@@ -1,0 +1,55 @@
+name: verify-199
+on:
+  push:
+    branches: ["ci/verify-199"]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/team-pad-grid
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e . numpy scipy pytest
+      - name: The new test
+        env:
+          PYTHONPATH: drone
+        run: python -m pytest tests/test_team_pads.py -q -v
+      - name: The flybrain suite still passes
+        run: python -m pytest tests/ -q --ignore=tests/test_team_pads.py
+      - name: "The failure the issue reports, and its absence"
+        env:
+          PYTHONPATH: drone
+        run: |
+          python - <<'EOF'
+          import numpy as np
+          from autonomy.team import PAD_GAP, pad_offsets
+
+          # the six the station had, in the order it used them
+          six = [tuple(np.round(p / PAD_GAP).astype(int)) for p in pad_offsets(6)]
+          print(f"six pads: {six}")
+          assert six == [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (0, 2)]
+
+          # the old list, for the same call the issue names
+          old = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (0, 2)]
+          try:
+              [PAD_GAP * np.array(old[i], float) for i in range(7)]
+              raise SystemExit("the old code did not fail, the report is wrong")
+          except IndexError as e:
+              print(f"old code, --drones 7: IndexError: {e}")
+
+          pads = pad_offsets(7)
+          print(f"new code, --drones 7: {len(pads)} pads, last {tuple(np.round(pads[-1] / PAD_GAP).astype(int))}")
+          assert len(pads) == 7
+
+          try:
+              pad_offsets(0)
+              raise SystemExit("a zero-drone fleet was not refused")
+          except ValueError as e:
+              print(f"new code, --drones 0: ValueError: {e}")
+          EOF
