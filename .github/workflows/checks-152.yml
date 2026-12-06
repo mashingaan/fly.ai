@@ -1,0 +1,64 @@
+name: checks-152
+on:
+  push:
+    branches: ["ci/checks-152"]
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flypet
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/checks-152
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "The fix under test"
+        working-directory: .
+        run: |
+          git fetch origin fix/flypet-idle-cost
+          git checkout FETCH_HEAD -- flypet
+      - name: Install the runtime the app needs to open a window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1
+      - name: Install
+        run: npm ci
+      - name: "The miner import's packages"
+        shell: bash
+        run: |
+          # src/miner.ts imports ../../mine/web/mine-core.ts, which imports these; a fresh
+          # checkout of flypet alone does not have them, so `tsc` cannot resolve the module
+          npm install --no-save @noble/hashes @noble/curves @noble/post-quantum
+      - name: "rollup's own binary for this system"
+        shell: bash
+        run: |
+          V=$(node -p "require('rollup/package.json').version")
+          npm install --no-save "@rollup/rollup-linux-x64-gnu@$V"
+      - name: Build
+        run: npm run build
+      - name: Tests
+        run: npm test
+      - name: Typecheck
+        run: npx tsc --noEmit && echo "tsc clean"
+      - name: "What still works"
+        run: |
+          set -e
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x1024x24 &
+          sleep 2
+          npx electron . --no-sandbox --disable-gpu --remote-debugging-port=9222 >/tmp/app.log 2>&1 &
+          node ../checks.mjs || { echo "--- app log ---"; tail -40 /tmp/app.log; exit 1; }
+          echo "--- frames ---"
+          ls -l /tmp/checks || true
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-152
+          path: /tmp/checks
