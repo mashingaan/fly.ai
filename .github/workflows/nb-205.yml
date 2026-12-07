@@ -1,0 +1,42 @@
+name: nb-205
+on:
+  push:
+    branches: ["ci/nb-205"]
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/nb-205
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Put the notebook branch in"
+        run: |
+          git fetch origin nb-robustness-205
+          git checkout FETCH_HEAD -- notebooks
+      - name: Install
+        run: |
+          pip install -e .
+          pip install nbclient nbformat ipykernel matplotlib scipy pandas pyarrow
+      - name: "Download the brain and the annotations"
+        run: python -c "from flybrain.data import ensure_data; print(ensure_data())"
+      - name: Cache the brain and the annotations
+        uses: actions/cache@v4
+        with:
+          path: ~/fly-data
+          key: flybrain-data-v1
+      - name: Execute
+        run: python run_nb.py notebooks/robustness.ipynb 14400
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nb-205-run
+          path: |
+            notebooks/robustness.ipynb
+            notebooks/robustness/*
