@@ -1,8 +1,9 @@
 name: jo-127
 on:
   push:
-    branches: ["ci/jo-127"]
-  workflow_dispatch:
+    branches: ["ci/jo-127-refresh"]
+permissions:
+  contents: read
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -10,35 +11,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ci/jo-127
-          fetch-depth: 0
+          repository: alextitonis/fly.ai
+          ref: bf18a27baeb64f3bc0296adc4904c2b76a430fe2
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: "Put the PR's code and notebook in, keep this branch's runner"
-        run: |
-          git fetch origin jo-channels-99
-          git checkout FETCH_HEAD -- flybrain notebooks tests pyproject.toml
       - name: Install
         run: |
-          pip install -e .
-          pip install nbclient nbformat ipykernel matplotlib
-      - name: Cache the brain
-        uses: actions/cache@v4
-        with:
-          path: ~/fly-data
-          key: flybrain-data-v1
-      - name: Execute the notebook
-        run: python run_nb.py notebooks/johnstons_organ.ipynb 3600
-      - name: Show the control numbers
+          cp candidate/notebooks/johnstons_organ.ipynb notebooks/
+          cp candidate/tests/test_jo_channels_malecns.py tests/
+          pip install -e . nbclient nbformat ipykernel matplotlib pytest
+      - name: Execute on fresh data
         run: |
-          grep -a -E "JO-C itself|random sensory|shuffled|per-cell" notebooks/johnstons_organ.ipynb | sed 's/\\n/ /g' || true
-      - name: Upload the executed notebook and tables
-        if: always()
-        uses: actions/upload-artifact@v4
+          python candidate/run_nb.py notebooks/johnstons_organ.ipynb 3600
+          cat notebooks/johnstons_organ/sim_controls.csv
+      - uses: actions/upload-artifact@v4
         with:
           name: jo-127-run
           path: |
             notebooks/johnstons_organ.ipynb
             notebooks/johnstons_organ/*.csv
             notebooks/johnstons_organ/*.png
+      - run: python -m pytest -q tests/test_jo_channels_malecns.py

@@ -23,6 +23,7 @@ GROUPS = {
     "JO-A": ["JO-A", "JO-A1", "JO-A2", "JO-A3", "JO-A4"],
     "JO-B": ["JO-B", "JO-B1_a", "JO-B1_b", "JO-B1_c", "JO-B2", "JO-B3", "JO-B4_a", "JO-B4_b"],
     "JO-C": ["JO-CA1", "JO-CA2", "JO-CL", "JO-CM"],
+    "JO-D": ["JO-DA", "JO-DP"],
     "JO-E": ["JO-ED1", "JO-ED2_a", "JO-ED2_b", "JO-ED2_c", "JO-EV1", "JO-EV2", "JO-EV3", "JO-EV4", "JO-EV5", "JO-EV6"],
     "JO-F": ["JO-FD1", "JO-FD2", "JO-FV"],
     "JO-mz": ["JO-mz"],
@@ -51,6 +52,7 @@ def test_subgroup_sizes(cns):
     brain = cns[0]
     n = {g: len(brain.cells(t)) for g, t in GROUPS.items()}
     assert n["JO-A"] == 50 and n["JO-C"] == 68 and n["JO-E"] == 267
+    assert n["JO-D"] == len(_cells(brain, GROUPS["JO-D"], "L")) == 8
     assert len(brain.cells(["JO-unclear"])) == 102
 
 
@@ -65,7 +67,7 @@ def test_subgroups_target_near_disjoint_types(cns):
             if ct[j] not in JO_TYPES:
                 agg[(ct[j], sd[j])] = agg.get((ct[j], sd[j]), 0.0) + out[j]
         top = sorted(agg.items(), key=lambda kv: -abs(kv[1]))[:20]
-        return {t for (t, _), _ in top}
+        return {pair for pair, _ in top}
 
     pairs = [("JO-A", "JO-B"), ("JO-A", "JO-C"), ("JO-A", "JO-E"), ("JO-B", "JO-C"), ("JO-B", "JO-E"), ("JO-C", "JO-E")]
     for a, b in pairs:
