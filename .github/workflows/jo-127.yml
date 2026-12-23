@@ -22,7 +22,7 @@ jobs:
       - name: Install
         run: |
           cp candidate/notebooks/johnstons_organ.ipynb notebooks/
-          cp candidate/tests/test_jo_channels_malecns.py tests/
+          cp candidate/notebooks/test_jo_channels_malecns.py notebooks/
           pip install -e . nbclient nbformat ipykernel matplotlib pytest
       - name: Execute on fresh data
         run: |
@@ -35,4 +35,4 @@ jobs:
             notebooks/johnstons_organ.ipynb
             notebooks/johnstons_organ/*.csv
             notebooks/johnstons_organ/*.png
-      - run: python -m pytest -q tests/test_jo_channels_malecns.py
+      - run: python -m pytest -q notebooks/test_jo_channels_malecns.py tests/test_looming_scramble.py tests/test_determinism.py
